@@ -18,13 +18,11 @@ import android.os.Process
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
-import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.math.tanh
-import kotlin.random.Random
 
 /** 아이들이 고르는 목소리 종류 */
 enum class Effect(val label: String) {
@@ -272,13 +270,6 @@ private class EffectChain(private val sr: Int) {
     private var steadyBlocks = 0
     private var holdBlocks = 0
 
-    // 산타용 방울 소리
-    private var bellEnv = 0f
-    private val bellDecay = exp(-1.0 / (0.12 * sr)).toFloat()
-    private var bellCountdown = 0
-    private val bellFreq = FloatArray(3)
-    private val bellPhase = DoubleArray(3)
-    private val amps = doubleArrayOf(1.0, 0.6, 0.35)
 
     /** @return 이번 블록에서 하울링을 새로 감지했으면 true */
     fun process(input: FloatArray, output: FloatArray, n: Int, effect: Effect, volume: Float): Boolean {
@@ -311,10 +302,7 @@ private class EffectChain(private val sr: Int) {
                 Effect.ROBOT -> y *= ring(60.0)
                 Effect.ALIEN -> y = y * (0.5f + 0.5f * ring(22.0))
                 Effect.CAVE -> y = echo(y, delaySec = 0.22f, feedback = 0.45f)
-                Effect.SANTA -> {
-                    y = echo(y * 1.2f, delaySec = 0.07f, feedback = 0.25f) // 넉넉하게 울리는 목소리
-                    y += bells()
-                }
+                Effect.SANTA -> y = echo(y * 1.2f, delaySec = 0.07f, feedback = 0.25f) // 넉넉하게 울리는 목소리
                 else -> {}
             }
 
@@ -356,27 +344,6 @@ private class EffectChain(private val sr: Int) {
         echoBuf[echoPos] = x + delayed * feedback
         echoPos = (echoPos + 1) % echoBuf.size
         return x + delayed * 0.7f
-    }
-
-    /** 말하는 동안 '찰랑찰랑' 썰매 방울 소리 */
-    private fun bells(): Float {
-        if (--bellCountdown <= 0) {
-            bellCountdown = (sr * (0.16f + Random.nextFloat() * 0.18f)).toInt()
-            if (gate > 0.5f) {
-                val base = 2200f + Random.nextFloat() * 700f
-                bellFreq[0] = base; bellFreq[1] = base * 1.51f; bellFreq[2] = base * 2.13f
-                bellEnv = 1f
-            }
-        }
-        if (bellEnv < 1e-4f) return 0f
-        var s = 0.0
-        for (k in 0 until 3) {
-            bellPhase[k] += 2.0 * PI * bellFreq[k] / sr
-            if (bellPhase[k] > 2.0 * PI) bellPhase[k] -= 2.0 * PI
-            s += amps[k] * sin(bellPhase[k])
-        }
-        bellEnv *= bellDecay
-        return (s * bellEnv * 0.05).toFloat()
     }
 }
 

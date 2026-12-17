@@ -11,8 +11,8 @@ android {
         applicationId = "com.example.voicefun"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 3
+        versionName = "1.2"
     }
 
     // 빌드할 때마다 같은 키로 서명해서, 지우지 않고 새 버전으로 바로 업데이트할 수 있게 합니다.
