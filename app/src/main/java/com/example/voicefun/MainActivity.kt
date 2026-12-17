@@ -2,13 +2,10 @@ package com.example.voicefun
 
 import android.Manifest
 import android.app.Activity
-import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.media.AudioDeviceInfo
-import android.media.AudioManager
 import android.os.Bundle
 import android.view.Gravity
 import android.view.ViewGroup
@@ -18,6 +15,7 @@ import android.widget.GridLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
+import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 
@@ -25,12 +23,29 @@ class MainActivity : Activity() {
 
     private lateinit var engine: VoiceEngine
     private lateinit var micButton: Button
+    private lateinit var routeText: TextView
     private lateinit var tipText: TextView
     private val effectButtons = mutableMapOf<Effect, Button>()
+    private var lastHowlToast = 0L
+
+    private val brown = Color.parseColor("#5B3A00")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         engine = VoiceEngine(this)
+        engine.onRouteInfo = { input, output, isSpeaker ->
+            routeText.text = "🎙️ 듣는 곳: $input\n🔊 소리 나는 곳: $output"
+            if (engine.forceSpeaker && !isSpeaker && !engine.callMode) {
+                routeText.append("\n⚠️ 스피커로 안 나오면 아래 '통화 모드'를 켜 보세요.")
+            }
+        }
+        engine.onHowlDetected = {
+            val now = System.currentTimeMillis()
+            if (now - lastHowlToast > 5000) {
+                lastHowlToast = now
+                Toast.makeText(this, "삐— 소리가 나서 잠깐 소리를 줄였어요.\n휴대폰을 입에서 멀리 해 보세요.", Toast.LENGTH_SHORT).show()
+            }
+        }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         setContentView(buildUi())
         selectEffect(engine.effect)
@@ -46,12 +61,13 @@ class MainActivity : Activity() {
             setPadding(dp(20), dp(28), dp(20), dp(28))
             setBackgroundColor(Color.parseColor("#FFF7E6"))
         }
+        val full = { LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT) }
 
         root.addView(TextView(this).apply {
             text = "🎤 목소리 마법사"
             textSize = 32f
             setTypeface(typeface, Typeface.BOLD)
-            setTextColor(Color.parseColor("#5B3A00"))
+            setTextColor(brown)
             gravity = Gravity.CENTER
         })
 
@@ -61,8 +77,8 @@ class MainActivity : Activity() {
             isAllCaps = false
             setOnClickListener { toggleMic() }
         }
-        root.addView(micButton, LinearLayout.LayoutParams(dp(220), dp(220)).apply {
-            topMargin = dp(24); bottomMargin = dp(24)
+        root.addView(micButton, LinearLayout.LayoutParams(dp(200), dp(200)).apply {
+            topMargin = dp(20); bottomMargin = dp(20)
         })
         updateMicButton()
 
@@ -70,26 +86,26 @@ class MainActivity : Activity() {
         for (e in Effect.values()) {
             val b = Button(this).apply {
                 text = e.label
-                textSize = 20f
+                textSize = 19f
                 isAllCaps = false
                 setOnClickListener { selectEffect(e) }
             }
             effectButtons[e] = b
             grid.addView(b, GridLayout.LayoutParams().apply {
                 width = 0
-                height = dp(80)
+                height = dp(76)
                 columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
                 setMargins(dp(6), dp(6), dp(6), dp(6))
             })
         }
-        root.addView(grid, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        root.addView(grid, full())
 
         root.addView(TextView(this).apply {
             text = "🔊 소리 크기"
             textSize = 18f
-            setTextColor(Color.parseColor("#5B3A00"))
-            setPadding(0, dp(24), 0, dp(4))
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            setTextColor(brown)
+            setPadding(0, dp(20), 0, dp(4))
+        }, full())
 
         root.addView(SeekBar(this).apply {
             max = 300
@@ -103,15 +119,42 @@ class MainActivity : Activity() {
             })
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)))
 
-        tipText = TextView(this).apply {
+        root.addView(makeSwitch("📢 휴대폰 스피커로 소리 내기", engine.forceSpeaker) {
+            engine.forceSpeaker = it
+            restartIfRunning()
+        }, full())
+
+        root.addView(makeSwitch("📞 통화 모드 (스피커로 안 나오거나 삐— 소리가 계속 날 때)", engine.callMode) {
+            engine.callMode = it
+            restartIfRunning()
+        }, full())
+
+        routeText = TextView(this).apply {
             textSize = 15f
-            setTextColor(Color.parseColor("#7A5A20"))
-            setPadding(0, dp(16), 0, 0)
+            setTextColor(brown)
+            setPadding(0, dp(12), 0, 0)
         }
-        root.addView(tipText, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        root.addView(routeText, full())
+
+        tipText = TextView(this).apply {
+            textSize = 14f
+            setTextColor(Color.parseColor("#7A5A20"))
+            setPadding(0, dp(12), 0, 0)
+        }
+        root.addView(tipText, full())
 
         return ScrollView(this).apply { addView(root) }
     }
+
+    private fun makeSwitch(label: String, checked: Boolean, onChange: (Boolean) -> Unit) =
+        Switch(this).apply {
+            text = label
+            textSize = 16f
+            setTextColor(brown)
+            isChecked = checked
+            setPadding(0, dp(10), 0, dp(10))
+            setOnCheckedChangeListener { _, on -> onChange(on) }
+        }
 
     private fun roundBg(color: String, radius: Int) = GradientDrawable().apply {
         setColor(Color.parseColor(color))
@@ -121,10 +164,10 @@ class MainActivity : Activity() {
     private fun updateMicButton() {
         if (engine.isRunning) {
             micButton.text = "⏹\n멈추기"
-            micButton.background = roundBg("#E53935", 110)
+            micButton.background = roundBg("#E53935", 100)
         } else {
             micButton.text = "🎤\n시작!"
-            micButton.background = roundBg("#43A047", 110)
+            micButton.background = roundBg("#43A047", 100)
         }
     }
 
@@ -132,31 +175,21 @@ class MainActivity : Activity() {
         engine.effect = e
         for ((effect, b) in effectButtons) {
             if (effect == e) {
-                b.background = roundBg("#FFB300", 20)
+                b.background = roundBg(if (effect == Effect.SANTA) "#D32F2F" else "#FFB300", 20)
                 b.setTextColor(Color.WHITE)
             } else {
                 b.background = roundBg("#FFFFFF", 20)
-                b.setTextColor(Color.parseColor("#5B3A00"))
+                b.setTextColor(brown)
             }
         }
     }
 
     private fun updateTip() {
-        tipText.text = if (hasWiredOrUsbHeadset()) {
-            "✅ 이어폰/외부 기기가 연결돼 있어요."
+        tipText.text = if (engine.headsetMic() != null) {
+            "✅ 이어폰 마이크가 연결돼 있어요. 마이크를 입 가까이, 휴대폰은 1m 이상 떨어뜨리면 삐— 소리가 거의 안 나요."
         } else {
-            "💡 휴대폰 스피커로 크게 틀면 '삐—' 하는 소리(하울링)가 날 수 있어요.\n" +
-                "유선 이어폰 마이크를 쓰거나, 소리를 줄이고 휴대폰을 입에서 조금 떨어뜨려 보세요."
-        }
-    }
-
-    private fun hasWiredOrUsbHeadset(): Boolean {
-        val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        return am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any {
-            it.type == AudioDeviceInfo.TYPE_WIRED_HEADSET ||
-                it.type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES ||
-                it.type == AudioDeviceInfo.TYPE_USB_HEADSET ||
-                it.type == AudioDeviceInfo.TYPE_USB_DEVICE
+            "💡 휴대폰 마이크와 스피커를 같이 쓰면 삐— 소리가 나기 쉬워요.\n" +
+                "이어폰 마이크를 꽂고 '휴대폰 스피커로 소리 내기'를 켜 두세요."
         }
     }
 
@@ -165,6 +198,7 @@ class MainActivity : Activity() {
     private fun toggleMic() {
         if (engine.isRunning) {
             engine.stop()
+            routeText.text = ""
         } else {
             if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                 requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC)
@@ -173,6 +207,13 @@ class MainActivity : Activity() {
             startEngine()
         }
         updateMicButton()
+    }
+
+    private fun restartIfRunning() {
+        if (engine.isRunning) {
+            engine.stop()
+            startEngine()
+        }
     }
 
     private fun startEngine() {

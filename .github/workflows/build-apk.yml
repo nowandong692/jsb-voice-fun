@@ -5,6 +5,9 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: write   # Releases 에 APK 를 올리기 위해 필요
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -25,7 +28,25 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
+      - name: Find APK
+        id: apk
+        run: |
+          APK=$(ls app/build/outputs/apk/debug/*.apk | head -1)
+          echo "path=$APK" >> "$GITHUB_OUTPUT"
+          echo "name=$(basename "$APK" .apk)" >> "$GITHUB_OUTPUT"
+
       - uses: actions/upload-artifact@v4
         with:
-          name: VoiceFun-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: ${{ steps.apk.outputs.name }}
+          path: ${{ steps.apk.outputs.path }}
+
+      # 휴대폰에서 바로 받을 수 있게 Releases 에도 APK 파일을 올립니다.
+      - name: Publish to Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ steps.apk.outputs.name }}-build${{ github.run_number }}"
+          gh release create "$TAG" "${{ steps.apk.outputs.path }}" \
+            --title "${{ steps.apk.outputs.name }} (빌드 ${{ github.run_number }})" \
+            --notes "커밋: ${{ github.sha }}" \
+            --target "${{ github.sha }}" --latest
